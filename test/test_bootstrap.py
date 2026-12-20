@@ -118,6 +118,13 @@ class TestBootstrap:
         extend_python_path(env, ["test", ".pth"])
         assert env["PYTHONPATH"] == os.pathsep.join(["hello", "test", ".pth"])
 
+    def test_extend_path_empty_pythonpath(self):
+        """When PYTHONPATH is empty, extending it does not prepend an empty entry."""
+        env = {"PYTHONPATH": ""}
+
+        extend_python_path(env, ["test", ".pth"])
+        assert env["PYTHONPATH"] == os.pathsep.join(["test", ".pth"])
+
     @pytest.mark.parametrize("extra_path", [
         None,
         "/path/to/other_package",

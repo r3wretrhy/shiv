@@ -160,7 +160,7 @@ def extend_python_path(environ, additional_paths):
     """Create or extend a PYTHONPATH variable with the frozen environment we are bootstrapping with."""
 
     # we don't want to clobber any existing PYTHONPATH value, so check for it.
-    python_path = environ["PYTHONPATH"].split(os.pathsep) if "PYTHONPATH" in environ else []
+    python_path = environ["PYTHONPATH"].split(os.pathsep) if environ.get("PYTHONPATH") else []
     python_path.extend(additional_paths)
 
     # put it back into the environment so that PYTHONPATH contains the shiv-manipulated paths
