@@ -7,7 +7,7 @@ from pathlib import Path
 from site import addsitedir
 from unittest import mock
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
@@ -102,6 +102,29 @@ class TestBootstrap:
         assert site_packages.is_dir()
         assert Path(site_packages, "test").exists()
         assert Path(site_packages, "test").is_file()
+
+    def test_extract_site_packages_cleans_stale_tmp_and_zero_mode(self, tmp_path):
+        zip_path = tmp_path / "zero_mode.pyz"
+        with ZipFile(str(zip_path), "w") as zf:
+            # ZipInfo with external_attr=0 simulates an entry without unix mode bits
+            info = ZipInfo("site-packages/mod.py")
+            info.external_attr = 0
+            zf.writestr(info, "value = 42\n")
+
+        target = tmp_path / "cache" / "app_buildid"
+        stale_tmp = target.parent / f"{target.name}.tmp"
+        (stale_tmp / "site-packages").mkdir(parents=True)
+        (stale_tmp / "site-packages" / "stale.py").write_text("stale = True\n")
+
+        with ZipFile(str(zip_path)) as zf:
+            extract_site_packages(zf, target, compile_pyc=False)
+
+        site_packages = target / "site-packages"
+        assert not (site_packages / "stale.py").exists()
+        mod = site_packages / "mod.py"
+        assert mod.exists()
+        assert mod.read_text() == "value = 42\n"
+        assert (mod.stat().st_mode & 0o777) != 0
 
     @pytest.mark.parametrize("additional_paths", (["test"], ["test", ".pth"]))
     def test_extend_path(self, additional_paths):

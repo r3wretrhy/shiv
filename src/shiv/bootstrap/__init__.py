@@ -130,24 +130,35 @@ def extract_site_packages(archive, target_path, compile_pyc=False, compile_worke
         # completed bootstrapping, so let's check (again) if we need to do any work
         if not target_path.exists() or force:
 
-            # extract our site-packages
-            for fileinfo in archive.infolist():
+            # remove any stale temporary directory left behind by an interrupted extraction
+            if target_path_tmp.exists():
+                shutil.rmtree(str(target_path_tmp))
 
-                if fileinfo.filename.startswith("site-packages"):
-                    extracted = archive.extract(fileinfo.filename, target_path_tmp)
+            try:
+                # extract our site-packages
+                for fileinfo in archive.infolist():
 
-                    # restore original permissions
-                    os.chmod(extracted, fileinfo.external_attr >> 16)
+                    if fileinfo.filename.startswith("site-packages"):
+                        extracted = archive.extract(fileinfo.filename, target_path_tmp)
 
-            if compile_pyc:
-                compileall.compile_dir(target_path_tmp, quiet=2, workers=compile_workers)
+                        # restore original permissions when unix mode bits are present
+                        mode = fileinfo.external_attr >> 16
+                        if mode:
+                            os.chmod(extracted, mode)
 
-            # if using `force` we will need to delete our target path
-            if target_path.exists():
-                shutil.rmtree(str(target_path))
+                if compile_pyc:
+                    compileall.compile_dir(target_path_tmp, quiet=2, workers=compile_workers)
 
-            # atomic move
-            shutil.move(str(target_path_tmp), str(target_path))
+                # if using `force` we will need to delete our target path
+                if target_path.exists():
+                    shutil.rmtree(str(target_path))
+
+                # atomic move
+                shutil.move(str(target_path_tmp), str(target_path))
+            except BaseException:
+                if target_path_tmp.exists():
+                    shutil.rmtree(str(target_path_tmp), ignore_errors=True)
+                raise
 
 
 def get_first_sitedir_index():
