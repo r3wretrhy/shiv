@@ -65,5 +65,5 @@ def install(args: List[str]) -> None:
         if output:
             click.echo(output.rstrip())
 
-    if process.wait() > 0:
+    if process.wait() != 0:
         sys.exit(PIP_INSTALL_ERROR)
