@@ -49,6 +49,43 @@ class TestBuilder:
         sym_file = sym_dir / real_file.name
         assert sorted(rglob_follow_symlinks(tmp_path, '*'), key=str) == [real_dir, real_file, sym_dir, sym_file]
 
+    @pytest.mark.skipif(os.name == "nt", reason="symlinks require privileges on Windows")
+    def test_rglob_follow_symlinks_handles_cycles(self, tmp_path):
+        dir_a = tmp_path / "a"
+        dir_b = tmp_path / "b"
+        dir_a.mkdir()
+        dir_b.mkdir()
+        file_a = dir_a / "a.txt"
+        file_b = dir_b / "b.txt"
+        file_a.touch()
+        file_b.touch()
+
+        # Self/parent cycle and mutual cycle
+        (dir_a / "loop_self").symlink_to(dir_a)
+        (dir_a / "loop_root").symlink_to(tmp_path)
+        (dir_a / "to_b").symlink_to(dir_b)
+        (dir_b / "to_a").symlink_to(dir_a)
+
+        results = sorted(rglob_follow_symlinks(tmp_path, "*"), key=str)
+        assert file_a in results
+        assert file_b in results
+        assert (dir_a / "to_b" / "b.txt") in results
+        assert (dir_b / "to_a" / "a.txt") in results
+
+    @pytest.mark.skipif(os.name == "nt", reason="symlinks require privileges on Windows")
+    def test_rglob_follow_symlinks_respects_glob(self, tmp_path):
+        real_dir = tmp_path / "real_dir"
+        real_dir.mkdir()
+        py_file = real_dir / "mod.py"
+        txt_file = real_dir / "notes.txt"
+        py_file.touch()
+        txt_file.touch()
+        sym_dir = tmp_path / "sym_dir"
+        sym_dir.symlink_to(real_dir)
+
+        results = sorted(rglob_follow_symlinks(tmp_path, "*.py"), key=str)
+        assert results == [py_file]
+
     def test_create_archive(self, sp, env):
         with tempfile.TemporaryDirectory() as tmpdir:
             target = Path(tmpdir, "test.zip")

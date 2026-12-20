@@ -16,7 +16,7 @@ from itertools import chain
 from pathlib import Path
 from stat import S_IFMT, S_IMODE, S_IXGRP, S_IXOTH, S_IXUSR
 from types import ModuleType
-from typing import Any, Generator, IO, Iterator, List, Optional, Tuple, Union
+from typing import Any, FrozenSet, Generator, IO, Iterator, List, Optional, Tuple, Union
 
 from . import bootstrap
 from .bootstrap.environment import Environment
@@ -85,11 +85,33 @@ def write_to_zipapp(
     archive.writestr(zinfo, data)
 
 
-def rglob_follow_symlinks(path: Path, glob: str) -> Generator[Path, None, None]:
+def _dir_identity(path: Path) -> Tuple[int, int]:
+    st = path.stat()
+    return (st.st_dev, st.st_ino)
+
+
+def rglob_follow_symlinks(
+    path: Path, glob: str, _ancestors: Optional[FrozenSet[Tuple[int, int]]] = None
+) -> Generator[Path, None, None]:
     """Path.rglob extended to follow symlinks, while we wait for Python 3.13."""
-    for p in path.rglob('*'):
+    if _ancestors is None:
+        if not path.exists():
+            return
+        ancestors = frozenset({_dir_identity(path)})
+    else:
+        ancestors = _ancestors
+    for p in path.rglob(glob):
         if p.is_symlink() and p.is_dir():
-            yield from chain([p], rglob_follow_symlinks(p, glob))
+            path_ancestors = set(ancestors)
+            curr = p.parent
+            while curr != path and curr != curr.parent:
+                path_ancestors.add(_dir_identity(curr))
+                curr = curr.parent
+            target_id = _dir_identity(p)
+            if target_id in path_ancestors:
+                yield p
+            else:
+                yield from chain([p], rglob_follow_symlinks(p, glob, frozenset(path_ancestors | {target_id})))
         else:
             yield p
 
